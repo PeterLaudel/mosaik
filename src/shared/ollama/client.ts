@@ -5,16 +5,23 @@ interface OllamaChatChunk {
   done: boolean;
 }
 
-export async function generateText(systemPrompt: string, userMessage: string): Promise<string> {
+export interface GenerateTextRequest {
+  system: string;
+  user: string;
+  /** Base64-encoded images sent with the user message; needs a vision model. */
+  images?: string[];
+  /** Defaults to OLLAMA_MODEL. */
+  model?: string;
+}
+
+export async function generateText({ system, user, images, model }: GenerateTextRequest): Promise<string> {
+  const userMessage = images ? { role: "user", content: user, images } : { role: "user", content: user };
   const response = await fetch(`${ollamaUrl()}/api/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: ollamaModel(),
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: userMessage },
-      ],
+      model: model ?? ollamaModel(),
+      messages: [{ role: "system", content: system }, userMessage],
       // Ollama buffers the full non-streamed response before sending headers, which
       // exceeds fetch's headers timeout for slower models. Streaming sends headers
       // immediately and each chunk resets the inactivity timeout, so long generations

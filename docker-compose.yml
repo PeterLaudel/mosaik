@@ -42,6 +42,9 @@ services:
       target: builder
     image: "${IMAGE:-mosaik:dev}"
     command: npx tsx src/worker.ts
+    environment:
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_VISION_MODEL: ${OLLAMA_VISION_MODEL:-qwen2.5vl}
     depends_on:
       postgres:
         condition: service_healthy

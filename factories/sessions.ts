@@ -29,6 +29,8 @@ export const sessionFactory = Factory.define<SessionBuild, unknown, SessionCreat
   pseudonymizedNotes: null,
   pseudonymizedNextPlan: null,
   pseudonymizationStatus: null,
+  transcription: null,
+  transcriptionStatus: null,
 })).onCreate(async (attrs) => {
   let { patientId } = attrs;
   if (patientId === undefined) {

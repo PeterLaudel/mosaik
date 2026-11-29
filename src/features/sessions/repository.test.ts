@@ -3,6 +3,7 @@ import { SessionsRepository } from "./repository";
 import { sessionFactory } from "factories/sessions";
 import { patientFactory } from "factories/patients";
 import { therapeutFactory } from "factories/therapeuts";
+import { sessionPageFactory } from "factories/sessionPages";
 import { Session } from "./model";
 
 describe("SessionsRepository", () => {
@@ -185,6 +186,8 @@ describe("SessionsRepository", () => {
         pseudonymizedNotes: null,
         pseudonymizedNextPlan: null,
         pseudonymizationStatus: null,
+        transcription: null,
+        transcriptionStatus: null,
         givenHomework: [],
         reviewHomework: [],
       });
@@ -223,6 +226,8 @@ describe("SessionsRepository", () => {
         pseudonymizedNotes: null,
         pseudonymizedNextPlan: null,
         pseudonymizationStatus: null,
+        transcription: null,
+        transcriptionStatus: null,
         givenHomework: [],
         reviewHomework: [],
       });
@@ -253,6 +258,8 @@ describe("SessionsRepository", () => {
         pseudonymizedNotes: null,
         pseudonymizedNextPlan: null,
         pseudonymizationStatus: null,
+        transcription: null,
+        transcriptionStatus: null,
         givenHomework: [],
         reviewHomework: [],
       });
@@ -388,6 +395,91 @@ describe("SessionsRepository", () => {
 
       await sessionsRepository.enqueuePseudonymizationIfMissing(session);
 
+      const outboxRows = await getDb().selectFrom("outbox").selectAll().execute();
+      expect(outboxRows).toHaveLength(0);
+    });
+  });
+
+  describe("#findPages", () => {
+    it("returns the pages in order of their position", async () => {
+      const session = await sessionFactory.create();
+      const secondStrokes = [{ tool: "pen", width: 3, points: [[0.5, 0.5, 1]] }];
+      const firstStrokes = [{ tool: "pen", width: 2, points: [[0.1, 0.2, 0.3]] }];
+      await sessionPageFactory.create({ sessionId: session.id, position: 1, strokes: JSON.stringify(secondStrokes) });
+      await sessionPageFactory.create({ sessionId: session.id, position: 0, strokes: JSON.stringify(firstStrokes) });
+
+      const pages = await sessionsRepository.findPages(session);
+
+      expect(pages).toEqual([{ strokes: firstStrokes }, { strokes: secondStrokes }]);
+    });
+
+    it("returns no pages for a session documented without handwriting", async () => {
+      const session = await sessionFactory.create();
+
+      expect(await sessionsRepository.findPages(session)).toEqual([]);
+    });
+  });
+
+  describe("#replacePages", () => {
+    it("replaces all pages of the session and leaves other sessions alone", async () => {
+      const session = await sessionFactory.create();
+      const otherSession = await sessionFactory.create();
+      await sessionPageFactory.create({ sessionId: session.id, position: 0 });
+      await sessionPageFactory.create({ sessionId: session.id, position: 1 });
+      await sessionPageFactory.create({ sessionId: otherSession.id, position: 0 });
+      const newPages = [{ strokes: [{ tool: "pen" as const, width: 2, points: [[0.3, 0.4, 0.5] as [number, number, number]] }] }];
+
+      const pages = await sessionsRepository.replacePages(session, newPages);
+
+      expect(pages).toEqual(newPages);
+      expect(await sessionsRepository.findPages(otherSession)).toHaveLength(1);
+    });
+
+    it("removes all pages when given none", async () => {
+      const session = await sessionFactory.create();
+      await sessionPageFactory.create({ sessionId: session.id, position: 0 });
+
+      expect(await sessionsRepository.replacePages(session, [])).toEqual([]);
+    });
+  });
+
+  describe("pageCount", () => {
+    it("counts the session's pages on every read", async () => {
+      const session = await sessionFactory.create();
+      await sessionPageFactory.create({ sessionId: session.id, position: 0 });
+      await sessionPageFactory.create({ sessionId: session.id, position: 1 });
+
+      const found = await sessionsRepository.find(session.id);
+      const { rows } = await sessionsRepository.filter({ patientId: session.patientId });
+
+      expect(found.pageCount).toBe(2);
+      expect(rows[0].pageCount).toBe(2);
+    });
+  });
+
+  describe("#end", () => {
+    it("stores the page images, sets the transcription pending and enqueues session.ended", async () => {
+      const session = await sessionFactory.create();
+      await sessionPageFactory.create({ sessionId: session.id, position: 0 });
+      await sessionPageFactory.create({ sessionId: session.id, position: 1 });
+
+      await sessionsRepository.end(session, ["aW1hZ2Ux", "aW1hZ2Uy"]);
+
+      expect(await sessionsRepository.findPageImages(session)).toEqual(["aW1hZ2Ux", "aW1hZ2Uy"]);
+      const found = await sessionsRepository.find(session.id);
+      expect(found).toMatchObject({ transcriptionStatus: "pending", status: "draft" });
+      const outboxRows = await getDb().selectFrom("outbox").selectAll().execute();
+      expect(outboxRows).toHaveLength(1);
+      expect(outboxRows[0]).toMatchObject({ eventType: "session.ended", payload: { sessionId: session.id } });
+    });
+
+    it("neither overwrites the images nor enqueues again when the session was already ended", async () => {
+      const session = await sessionFactory.create({ transcriptionStatus: "done" });
+      await sessionPageFactory.create({ sessionId: session.id, position: 0, image: "Zmlyc3Q=" });
+
+      await sessionsRepository.end(session, ["c2Vjb25k"]);
+
+      expect(await sessionsRepository.findPageImages(session)).toEqual(["Zmlyc3Q="]);
       const outboxRows = await getDb().selectFrom("outbox").selectAll().execute();
       expect(outboxRows).toHaveLength(0);
     });

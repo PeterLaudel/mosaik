@@ -39,6 +39,11 @@ export function ollamaModel(): string {
   return process.env.OLLAMA_MODEL || "mistral";
 }
 
+/** Vision model that reads handwritten session notes; must accept images (e.g. qwen2.5vl). */
+export function ollamaVisionModel(): string {
+  return process.env.OLLAMA_VISION_MODEL || "qwen2.5vl";
+}
+
 /** better-auth signs session cookies and encrypts stored OAuth tokens with this. */
 export function authSecret(): string {
   return process.env.AUTH_SECRET || "";

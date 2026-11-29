@@ -44,4 +44,26 @@ Auth is enforced in production only (override with `AUTH_REQUIRED=true|false`). 
 | `UI_URL` | Trusted origin the browser may be sent back to after sign-in | `http://localhost:3000` |
 | `MAIL_TRANSPORT` | `json` builds mails without sending them (e.g. locally without Gmail) | Gmail |
 
+### Worker and language models
+
+`npm run worker` runs the background worker. It polls the `outbox` table every 2 s and retries failed jobs until they succeed:
+
+- **Pseudonymization** of finalized session notes, with the text model `OLLAMA_MODEL`.
+- **Transcription** of handwritten session notes after "Sitzung beenden", with the vision model `OLLAMA_VISION_MODEL`. The text goes into the session's clinical notes for the therapist to review before finalizing.
+
+Both models run in the local Ollama instance; pull them once:
+
+```sh
+ollama pull mistral
+ollama pull qwen2.5vl
+```
+
+| Variable | Purpose | Default |
+| --- | --- | --- |
+| `OLLAMA_URL` | Local Ollama server | `http://localhost:11434` |
+| `OLLAMA_MODEL` | Text model for pseudonymization | `mistral` |
+| `OLLAMA_VISION_MODEL` | Vision model that reads handwritten pages; must accept images | `qwen2.5vl` |
+
+Clinical text reaches a language model only after pseudonymization, with one exception: handwriting can only be pseudonymized after it is read, so the page images go to the vision model as they are. They are sent only to the local Ollama server, never to an external service, and `OLLAMA_URL` must point at a machine inside the practice.
+
 See [docs/guidelines.md](docs/guidelines.md) for coding conventions and the checks to run before committing.

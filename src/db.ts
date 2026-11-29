@@ -12,6 +12,7 @@ export interface Database {
   treatment_plans: TreatmentPlansTable;
   treatment_goals: TreatmentGoalsTable;
   homework: HomeworkTable;
+  session_pages: SessionPagesTable;
   outbox: OutboxTable;
   auth_users: AuthUsersTable;
   auth_sessions: AuthSessionsTable;
@@ -118,6 +119,17 @@ export interface SessionsTable {
   pseudonymizedNotes: string | null;
   pseudonymizedNextPlan: string | null;
   pseudonymizationStatus: "pending" | "done" | "failed" | null;
+  transcription: string | null;
+  transcriptionStatus: "pending" | "done" | "failed" | null;
+}
+
+export interface SessionPagesTable {
+  id: Generated<number>;
+  sessionId: number;
+  position: number;
+  strokes: string;
+  image: string | null;
+  createdAt: Generated<string>;
 }
 
 export interface TreatmentPlansTable {

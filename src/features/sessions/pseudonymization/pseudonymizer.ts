@@ -50,7 +50,8 @@ async function pseudonymizeText(text: string | null, context: PseudonymizationCo
   if (!text) return null;
 
   const ruleBasedText = applyRuleBasedPass(text, context);
-  return await generateText(PSEUDONYMIZATION_SYSTEM_PROMPT, buildPseudonymizationUserMessage(ruleBasedText));
+  const userMessage = buildPseudonymizationUserMessage(ruleBasedText);
+  return await generateText({ system: PSEUDONYMIZATION_SYSTEM_PROMPT, user: userMessage });
 }
 
 function applyRuleBasedPass(text: string, context: PseudonymizationContext): string {
