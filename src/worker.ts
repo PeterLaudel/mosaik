@@ -1,11 +1,11 @@
 import { getDb } from "@/initialize";
 import { OutboxRepository } from "@/shared/outbox/repository";
 import { OutboxHandler } from "@/shared/outbox/handler";
-import { sessionFinalizedHandler } from "@/features/sessions/outbox";
+import { sessionEndedHandler, sessionFinalizedHandler } from "@/features/sessions/outbox";
 
 const POLL_INTERVAL_MS = 2000;
 
-const HANDLERS: OutboxHandler[] = [sessionFinalizedHandler];
+const HANDLERS: OutboxHandler[] = [sessionFinalizedHandler, sessionEndedHandler];
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));

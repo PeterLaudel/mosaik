@@ -25,8 +25,18 @@ export function sessionSelector(database: Database) {
       "sessions.pseudonymizedNotes",
       "sessions.pseudonymizedNextPlan",
       "sessions.pseudonymizationStatus",
+      "sessions.transcription",
+      "sessions.transcriptionStatus",
     ])
-    .select(({ ref }) => [
+    .select(({ ref, cast }) => [
+      // Postgres returns count(*) as a bigint string, so it is cast to a plain integer.
+      cast<number>(
+        database
+          .selectFrom("session_pages")
+          .select(({ fn }) => fn.countAll().as("count"))
+          .whereRef("session_pages.sessionId", "=", ref("sessions.id")),
+        "integer"
+      ).as("pageCount"),
       jsonObjectFrom(
         database
           .selectFrom("patients")

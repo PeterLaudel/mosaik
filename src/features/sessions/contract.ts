@@ -14,6 +14,19 @@ export const riskLevelSchema = z.enum(["none", "low", "moderate", "high"]);
 export const sessionStatusSchema = z.enum(["draft", "final"]);
 export const pseudonymizationStatusSchema = z.enum(["pending", "done", "failed"]);
 export const homeworkStatusSchema = z.enum(["open", "done", "partial", "not_done"]);
+export const transcriptionStatusSchema = z.enum(["pending", "done", "failed"]);
+
+// A handwritten stroke. Points are [x, y, pressure], with x and y relative to the page
+// (0–1 of its width and height) so a page renders the same at any size.
+const unitIntervalSchema = z.number().min(0).max(1);
+export const strokeSchema = z.object({
+  tool: z.enum(["pen"]),
+  width: z.number().positive(),
+  points: z.array(z.tuple([unitIntervalSchema, unitIntervalSchema, unitIntervalSchema])).min(1),
+});
+
+// A page's position is its index in the session's list of pages.
+export const sessionPageSchema = z.object({ strokes: z.array(strokeSchema) });
 
 export const givenHomeworkSchema = z.object({ description: z.string() });
 
@@ -56,9 +69,13 @@ export const sessionSchema = z.object({
   pseudonymizedNotes: z.string().nullable(),
   pseudonymizedNextPlan: z.string().nullable(),
   pseudonymizationStatus: pseudonymizationStatusSchema.nullable(),
+  pageCount: z.number(),
+  transcription: z.string().nullable(),
+  transcriptionStatus: transcriptionStatusSchema.nullable(),
 });
 
-export const sessionCreateSchema = sessionSchema.omit({ id: true, createdAt: true });
+// pageCount is derived from the session's pages, so it is never written.
+export const sessionCreateSchema = sessionSchema.omit({ id: true, createdAt: true, pageCount: true });
 
 export const pseudonymizationCheckResultSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("pending") }),
@@ -87,7 +104,22 @@ const previousSessionInput = z.object({
   sessionNumber: z.coerce.number(),
 });
 
-const updateInput = sessionCreateSchema.partial().extend({ id: z.coerce.number() });
+// The transcription is written only by the worker after a session is ended.
+const updateInput = sessionCreateSchema
+  .omit({ transcription: true, transcriptionStatus: true })
+  .partial()
+  .extend({ id: z.coerce.number() });
+
+const savePagesInput = z.object({
+  id: z.coerce.number(),
+  pages: z.array(sessionPageSchema),
+});
+
+// One base64-encoded PNG per page, in page order.
+const endInput = z.object({
+  id: z.coerce.number(),
+  pageImages: z.array(z.base64()),
+});
 
 const pseudonymizedTextInput = z.object({ sessionIds: z.array(z.number()) });
 
@@ -115,6 +147,18 @@ export const sessionsContract = {
   update: oc
     .meta(openapi({ method: "PATCH", path: "/sessions/{id}" }))
     .input(updateInput)
+    .output(sessionSchema),
+  findPages: oc
+    .meta(openapi({ method: "GET", path: "/sessions/{id}/pages" }))
+    .input(idInput)
+    .output(z.array(sessionPageSchema)),
+  savePages: oc
+    .meta(openapi({ method: "PUT", path: "/sessions/{id}/pages" }))
+    .input(savePagesInput)
+    .output(z.array(sessionPageSchema)),
+  end: oc
+    .meta(openapi({ method: "POST", path: "/sessions/{id}/end" }))
+    .input(endInput)
     .output(sessionSchema),
   getPseudonymizedText: oc
     .meta(openapi({ method: "POST", path: "/sessions/pseudonymized-text" }))

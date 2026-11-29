@@ -14,7 +14,7 @@ const mockedGenerateText = generateText as jest.MockedFunction<typeof generateTe
 describe("pseudonymizeSession", () => {
   beforeEach(() => {
     mockedGenerateText.mockReset();
-    mockedGenerateText.mockImplementation((_system, userMessage) => Promise.resolve(JSON.parse(userMessage).text));
+    mockedGenerateText.mockImplementation(({ user }) => Promise.resolve(JSON.parse(user).text));
   });
 
   it("replaces patient and therapeut identifiers before calling the LLM, then stores the result", async () => {

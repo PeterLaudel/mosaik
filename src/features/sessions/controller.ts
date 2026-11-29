@@ -28,6 +28,11 @@ export class SessionsController {
         const { id, ...data } = input;
         return this.sessionsService.update(id, data);
       }),
+      findPages: procedures.findPages.handler(({ input }) => this.sessionsService.findPages(input.id)),
+      savePages: procedures.savePages.handler(({ input }) =>
+        this.sessionsService.savePages(input.id, input.pages),
+      ),
+      end: procedures.end.handler(({ input }) => this.sessionsService.end(input.id, input.pageImages)),
       getPseudonymizedText: procedures.getPseudonymizedText.handler(({ input }) =>
         this.sessionsService.getPseudonymizedText(input.sessionIds),
       ),

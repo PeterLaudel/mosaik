@@ -1,8 +1,9 @@
 import { Database } from "@/initialize";
-import { Session, SessionPatient, SessionCreate, SessionUpdate } from "./model";
+import { Session, SessionPage, SessionPatient, SessionCreate, SessionUpdate } from "./model";
 import { GivenHomework, ReviewHomework } from "./homework";
 import { sessionSelector } from "./selector";
 import { OutboxRepository } from "@/shared/outbox/repository";
+import { mergeIntoNotes } from "./transcription/transcription";
 
 export class SessionsRepository {
   constructor(private readonly database: Database) {}
@@ -148,9 +149,114 @@ export class SessionsRepository {
     return this.find(id);
   }
 
-  private toRow(session: SessionCreate) {
+  async findPages(session: Pick<Session, "id">): Promise<SessionPage[]> {
+    const rows = await this.database
+      .selectFrom("session_pages")
+      .select("strokes")
+      .where("session_pages.sessionId", "=", session.id)
+      .orderBy("session_pages.position", "asc")
+      .execute();
+
+    // ParseJSONResultsPlugin has already parsed the stored JSON (as it does for interventions).
+    return rows.map((row) => ({ strokes: row.strokes as unknown as SessionPage["strokes"] }));
+  }
+
+  // Deviates from "children are saved with their parent": pages are saved on their own
+  // debounce while the pen is in use and can be megabytes of strokes, so sending them with
+  // every session update (and returning them from every session read) would be wasteful.
+  async replacePages(session: Pick<Session, "id">, pages: SessionPage[]): Promise<SessionPage[]> {
+    await this.database.transaction().execute(async (trx) => {
+      await trx.deleteFrom("session_pages").where("session_pages.sessionId", "=", session.id).execute();
+      if (pages.length === 0) return;
+
+      const rows = pages.map((page, position) => ({
+        sessionId: session.id,
+        position,
+        strokes: JSON.stringify(page.strokes),
+      }));
+      await trx.insertInto("session_pages").values(rows).execute();
+    });
+
+    return this.findPages(session);
+  }
+
+  /**
+   * Stores the rendered page images and queues the session for transcription. Like
+   * enqueuePseudonymizationIfMissing, the WHERE on an empty status makes this idempotent:
+   * only the first call wins, so ending twice neither overwrites the images nor queues again.
+   */
+  async end(session: Pick<Session, "id">, pageImages: string[]): Promise<void> {
+    await this.database.transaction().execute(async (trx) => {
+      const result = await trx
+        .updateTable("sessions")
+        .set({ transcriptionStatus: "pending" })
+        .where("sessions.id", "=", session.id)
+        .where("sessions.transcriptionStatus", "is", null)
+        .executeTakeFirst();
+      if (Number(result.numUpdatedRows) === 0) return;
+
+      for (const [position, image] of pageImages.entries()) {
+        await trx
+          .updateTable("session_pages")
+          .set({ image })
+          .where("session_pages.sessionId", "=", session.id)
+          .where("session_pages.position", "=", position)
+          .execute();
+      }
+
+      const outboxRepository = new OutboxRepository(trx);
+      await outboxRepository.enqueue({ eventType: "session.ended", payload: { sessionId: session.id } });
+    });
+  }
+
+  async findPageImages(session: Pick<Session, "id">): Promise<string[]> {
+    const rows = await this.database
+      .selectFrom("session_pages")
+      .select("image")
+      .where("session_pages.sessionId", "=", session.id)
+      .orderBy("session_pages.position", "asc")
+      .execute();
+
+    return rows.map((row) => {
+      if (row.image === null) throw new Error(`Page of session ${session.id} has no image`);
+      return row.image;
+    });
+  }
+
+  /**
+   * Stores the transcription and merges it into the notes. Only these columns are written:
+   * the therapist may have changed mood, plan or homework while the worker was reading.
+   */
+  async completeTranscription(session: Pick<Session, "id">, transcription: string): Promise<void> {
+    await this.database.transaction().execute(async (trx) => {
+      const { clinicalNotes } = await trx
+        .selectFrom("sessions")
+        .select("clinicalNotes")
+        .where("sessions.id", "=", session.id)
+        .executeTakeFirstOrThrow();
+      const mergedNotes = mergeIntoNotes(clinicalNotes, transcription);
+
+      await trx
+        .updateTable("sessions")
+        .set({ clinicalNotes: mergedNotes, transcription, transcriptionStatus: "done" })
+        .where("sessions.id", "=", session.id)
+        .execute();
+    });
+  }
+
+  async failTranscription(session: Pick<Session, "id">): Promise<void> {
+    await this.database
+      .updateTable("sessions")
+      .set({ transcriptionStatus: "failed" })
+      .where("sessions.id", "=", session.id)
+      .execute();
+  }
+
+  // Callers often pass a Session they read (pseudonymizer, service.update), which carries the
+  // derived pageCount; it is not a column, so it is dropped here along with the child lists.
+  private toRow(session: SessionCreate & Partial<Pick<Session, "pageCount">>) {
     // Homework is stored in its own table (see replaceHomework), so it is split off here.
-    const { interventions, patient, givenHomework, reviewHomework, ...columns } = session;
+    const { interventions, patient, givenHomework, reviewHomework, pageCount, ...columns } = session;
     return { ...columns, interventions: JSON.stringify(interventions), patientId: patient.id };
   }
 

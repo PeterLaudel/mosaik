@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { pseudonymizationCheckResultSchema } from "./contract";
-import { Session, SessionCreate } from "./model";
+import { ConflictError } from "@/shared/errors";
+import { Session, SessionCreate, SessionPage } from "./model";
 import { SessionsRepository } from "./repository";
 
 export type PseudonymizationCheckResult = z.infer<typeof pseudonymizationCheckResultSchema>;
@@ -53,6 +54,8 @@ export class SessionsService {
       pseudonymizedNotes: null,
       pseudonymizedNextPlan: null,
       pseudonymizationStatus: null,
+      transcription: null,
+      transcriptionStatus: null,
       givenHomework: [],
       reviewHomework:
         previousSession?.givenHomework.map((h) => ({
@@ -64,7 +67,47 @@ export class SessionsService {
 
   async update(id: number, data: Partial<SessionCreate>): Promise<Session> {
     const existing = await this.sessionsRepository.find(id);
+
+    if (isTranscribing(existing)) {
+      // The worker writes the transcription into the notes, so they are locked until it is done,
+      // and finalizing waits for it so that pseudonymization runs on the reviewed notes. An
+      // autosave that resends the unchanged notes is fine.
+      const changesNotes = data.clinicalNotes !== undefined && data.clinicalNotes !== existing.clinicalNotes;
+      if (changesNotes) throw new ConflictError("The notes cannot be changed while the handwriting is transcribed");
+      if (data.status === "final") throw new ConflictError("A session cannot be finalized while the handwriting is transcribed");
+    }
+
     return this.sessionsRepository.update({ ...existing, ...data, id });
+  }
+
+  async findPages(id: number): Promise<SessionPage[]> {
+    const session = await this.sessionsRepository.find(id);
+    return this.sessionsRepository.findPages(session);
+  }
+
+  async savePages(id: number, pages: SessionPage[]): Promise<SessionPage[]> {
+    const session = await this.sessionsRepository.find(id);
+
+    if (session.status === "final") throw new ConflictError("The pages of a final session cannot be changed");
+    // Once ended, the transcription must keep matching the pages it was made from.
+    if (session.transcriptionStatus !== null) throw new ConflictError("The pages of an ended session cannot be changed");
+
+    return this.sessionsRepository.replacePages(session, pages);
+  }
+
+  /** "Sitzung beenden": queues the handwritten pages for transcription. The session stays a draft. */
+  async end(id: number, pageImages: string[]): Promise<Session> {
+    const session = await this.sessionsRepository.find(id);
+
+    if (session.status === "final") throw new ConflictError("A final session cannot be ended");
+    if (session.pageCount === 0) return session;
+    if (session.transcriptionStatus !== null) return session;
+    if (pageImages.length !== session.pageCount) {
+      throw new ConflictError(`Expected ${session.pageCount} page images, got ${pageImages.length}`);
+    }
+
+    await this.sessionsRepository.end(session, pageImages);
+    return this.sessionsRepository.find(id);
   }
 
   async getPseudonymizedText(sessionIds: number[]): Promise<PseudonymizationCheckResult> {
@@ -101,4 +144,8 @@ export class SessionsService {
   private findAll(sessionIds: number[]): Promise<Session[]> {
     return Promise.all(sessionIds.map((id) => this.sessionsRepository.find(id)));
   }
+}
+
+function isTranscribing(session: Session): boolean {
+  return session.transcriptionStatus === "pending" || session.transcriptionStatus === "failed";
 }

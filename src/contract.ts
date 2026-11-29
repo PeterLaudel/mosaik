@@ -24,10 +24,13 @@ import {
   pseudonymizationCheckResultSchema,
   riskLevelSchema,
   sessionCreateSchema,
+  sessionPageSchema,
   sessionPhaseSchema,
   sessionSchema,
   sessionTypeSchema,
   sessionsContract,
+  strokeSchema,
+  transcriptionStatusSchema,
 } from "@/features/sessions/contract";
 import {
   therapeutCreateSchema,
@@ -84,12 +87,16 @@ export const SESSION_TYPES = sessionTypeSchema.options;
 export const SESSION_PHASES = sessionPhaseSchema.options;
 export const RISK_LEVEL_VALUES = riskLevelSchema.options;
 export const HOMEWORK_STATUS_VALUES = homeworkStatusSchema.options;
+export const TRANSCRIPTION_STATUS_VALUES = transcriptionStatusSchema.options;
 export type SessionType = z.infer<typeof sessionTypeSchema>;
 export type SessionPhase = z.infer<typeof sessionPhaseSchema>;
 export type RiskLevel = z.infer<typeof riskLevelSchema>;
 export type HomeworkStatus = z.infer<typeof homeworkStatusSchema>;
 export type Session = z.infer<typeof sessionSchema>;
 export type SessionCreate = z.infer<typeof sessionCreateSchema>;
+export type TranscriptionStatus = z.infer<typeof transcriptionStatusSchema>;
+export type Stroke = z.infer<typeof strokeSchema>;
+export type SessionPage = z.infer<typeof sessionPageSchema>;
 export type PseudonymizationCheckResult = z.infer<typeof pseudonymizationCheckResultSchema>;
 
 export const THERAPY_FORMS = therapyFormSchema.options;
