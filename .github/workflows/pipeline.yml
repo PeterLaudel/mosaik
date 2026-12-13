@@ -7,7 +7,7 @@ on:
 
 jobs:
   test:
-    uses: PeterLaudel/actions/.github/workflows/pipeline.yml@main
+    uses: PeterLaudel/actions/.github/workflows/pipeline.yml@claude/local-cache-self-hosted
     secrets: inherit
     permissions:
       contents: write
