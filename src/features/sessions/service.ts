@@ -96,17 +96,18 @@ export class SessionsService {
   }
 
   /** "Sitzung beenden": queues the handwritten pages for transcription. The session stays a draft. */
-  async end(id: number, pageImages: string[]): Promise<Session> {
+  /** `lineImages` holds, per written page, one PNG per line. */
+  async end(id: number, lineImages: string[][]): Promise<Session> {
     const session = await this.sessionsRepository.find(id);
 
     if (session.status === "final") throw new ConflictError("A final session cannot be ended");
     if (session.pageCount === 0) return session;
     if (session.transcriptionStatus !== null) return session;
-    if (pageImages.length !== session.pageCount) {
-      throw new ConflictError(`Expected ${session.pageCount} page images, got ${pageImages.length}`);
+    if (lineImages.length !== session.pageCount) {
+      throw new ConflictError(`Expected line images for ${session.pageCount} pages, got ${lineImages.length}`);
     }
 
-    await this.sessionsRepository.end(session, pageImages);
+    await this.sessionsRepository.end(session, lineImages);
     return this.sessionsRepository.find(id);
   }
 

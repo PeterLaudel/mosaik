@@ -46,7 +46,7 @@ describe("pollOutbox", () => {
 
   it("retries a failed transcription on a later poll once the vision model is reachable", async () => {
     const session = await sessionFactory.create({ transcriptionStatus: "pending", clinicalNotes: null });
-    await sessionPageFactory.create({ sessionId: session.id, position: 0, image: "c2VpdGUx" });
+    await sessionPageFactory.create({ sessionId: session.id, position: 0, lineImages: JSON.stringify(["c2VpdGUx"]) });
     await outboxRepository.enqueue({ eventType: "session.ended", payload: { sessionId: session.id } });
     const findSession = () =>
       getDb()

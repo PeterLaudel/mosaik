@@ -458,14 +458,14 @@ describe("SessionsRepository", () => {
   });
 
   describe("#end", () => {
-    it("stores the page images, sets the transcription pending and enqueues session.ended", async () => {
+    it("stores the line images per page in order, sets the transcription pending and enqueues session.ended", async () => {
       const session = await sessionFactory.create();
       await sessionPageFactory.create({ sessionId: session.id, position: 0 });
       await sessionPageFactory.create({ sessionId: session.id, position: 1 });
 
-      await sessionsRepository.end(session, ["aW1hZ2Ux", "aW1hZ2Uy"]);
+      await sessionsRepository.end(session, [["bGluZTE=", "bGluZTI="], ["bGluZTM="]]);
 
-      expect(await sessionsRepository.findPageImages(session)).toEqual(["aW1hZ2Ux", "aW1hZ2Uy"]);
+      expect(await sessionsRepository.findLineImages(session)).toEqual([["bGluZTE=", "bGluZTI="], ["bGluZTM="]]);
       const found = await sessionsRepository.find(session.id);
       expect(found).toMatchObject({ transcriptionStatus: "pending", status: "draft" });
       const outboxRows = await getDb().selectFrom("outbox").selectAll().execute();
@@ -475,11 +475,11 @@ describe("SessionsRepository", () => {
 
     it("neither overwrites the images nor enqueues again when the session was already ended", async () => {
       const session = await sessionFactory.create({ transcriptionStatus: "done" });
-      await sessionPageFactory.create({ sessionId: session.id, position: 0, image: "Zmlyc3Q=" });
+      await sessionPageFactory.create({ sessionId: session.id, position: 0, lineImages: JSON.stringify(["Zmlyc3Q="]) });
 
-      await sessionsRepository.end(session, ["c2Vjb25k"]);
+      await sessionsRepository.end(session, [["c2Vjb25k"]]);
 
-      expect(await sessionsRepository.findPageImages(session)).toEqual(["Zmlyc3Q="]);
+      expect(await sessionsRepository.findLineImages(session)).toEqual([["Zmlyc3Q="]]);
       const outboxRows = await getDb().selectFrom("outbox").selectAll().execute();
       expect(outboxRows).toHaveLength(0);
     });

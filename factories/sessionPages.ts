@@ -10,14 +10,14 @@ type SessionPageBuild = Omit<Insertable<SessionPageRow>, "id" | "createdAt" | "s
 };
 type SessionPageCreated = Selectable<SessionPageRow>;
 
-// Defaults to a page with one short pen stroke and no rendered image yet.
+// Defaults to a page with one short pen stroke and no rendered line images yet.
 export const sessionPageFactory = Factory.define<SessionPageBuild, unknown, SessionPageCreated>(
   ({ sequence }) => ({
     position: sequence - 1,
     strokes: JSON.stringify([
       { tool: "pen", width: 2, points: [[0.1, 0.1, 0.5], [0.2, 0.15, 0.6]] },
     ]),
-    image: null,
+    lineImages: null,
   }),
 ).onCreate(async (attrs) => {
   let { sessionId } = attrs;

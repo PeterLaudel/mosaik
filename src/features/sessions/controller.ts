@@ -32,7 +32,10 @@ export class SessionsController {
       savePages: procedures.savePages.handler(({ input }) =>
         this.sessionsService.savePages(input.id, input.pages),
       ),
-      end: procedures.end.handler(({ input }) => this.sessionsService.end(input.id, input.pageImages)),
+      end: procedures.end.handler(({ input }) => {
+        const lineImages = input.pages.map((page) => page.lines);
+        return this.sessionsService.end(input.id, lineImages);
+      }),
       getPseudonymizedText: procedures.getPseudonymizedText.handler(({ input }) =>
         this.sessionsService.getPseudonymizedText(input.sessionIds),
       ),

@@ -115,10 +115,11 @@ const savePagesInput = z.object({
   pages: z.array(sessionPageSchema),
 });
 
-// One base64-encoded PNG per page, in page order.
+// Per written page, in page order: one base64-encoded PNG per line, top to bottom.
+const endPageSchema = z.object({ lines: z.array(z.base64()).min(1) });
 const endInput = z.object({
   id: z.coerce.number(),
-  pageImages: z.array(z.base64()),
+  pages: z.array(endPageSchema),
 });
 
 const pseudonymizedTextInput = z.object({ sessionIds: z.array(z.number()) });

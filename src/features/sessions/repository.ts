@@ -185,7 +185,7 @@ export class SessionsRepository {
    * enqueuePseudonymizationIfMissing, the WHERE on an empty status makes this idempotent:
    * only the first call wins, so ending twice neither overwrites the images nor queues again.
    */
-  async end(session: Pick<Session, "id">, pageImages: string[]): Promise<void> {
+  async end(session: Pick<Session, "id">, lineImages: string[][]): Promise<void> {
     await this.database.transaction().execute(async (trx) => {
       const result = await trx
         .updateTable("sessions")
@@ -195,10 +195,10 @@ export class SessionsRepository {
         .executeTakeFirst();
       if (Number(result.numUpdatedRows) === 0) return;
 
-      for (const [position, image] of pageImages.entries()) {
+      for (const [position, lines] of lineImages.entries()) {
         await trx
           .updateTable("session_pages")
-          .set({ image })
+          .set({ lineImages: JSON.stringify(lines) })
           .where("session_pages.sessionId", "=", session.id)
           .where("session_pages.position", "=", position)
           .execute();
@@ -209,17 +209,19 @@ export class SessionsRepository {
     });
   }
 
-  async findPageImages(session: Pick<Session, "id">): Promise<string[]> {
+  /** Per page, in order: the PNGs of its lines, top to bottom. */
+  async findLineImages(session: Pick<Session, "id">): Promise<string[][]> {
     const rows = await this.database
       .selectFrom("session_pages")
-      .select("image")
+      .select("lineImages")
       .where("session_pages.sessionId", "=", session.id)
       .orderBy("session_pages.position", "asc")
       .execute();
 
     return rows.map((row) => {
-      if (row.image === null) throw new Error(`Page of session ${session.id} has no image`);
-      return row.image;
+      if (row.lineImages === null) throw new Error(`Page of session ${session.id} has no line images`);
+      // ParseJSONResultsPlugin has already parsed the stored JSON array
+      return row.lineImages as unknown as string[];
     });
   }
 

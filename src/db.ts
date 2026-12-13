@@ -128,7 +128,7 @@ export interface SessionPagesTable {
   sessionId: number;
   position: number;
   strokes: string;
-  image: string | null;
+  lineImages: string | null;
   createdAt: Generated<string>;
 }
 

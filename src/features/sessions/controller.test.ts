@@ -110,7 +110,7 @@ describe("SessionsController", () => {
 
       const response = await request(app.getHttpServer())
         .post(`/api/sessions/${session.id}/end`)
-        .send({ pageImages: ["aW1hZ2Ux", "aW1hZ2Uy"] });
+        .send({ pages: [{ lines: ["bGluZTE=", "bGluZTI="] }, { lines: ["bGluZTM="] }] });
 
       expect(response.status).toBe(200);
       expect(response.body).toMatchObject({ status: "draft", transcriptionStatus: "pending", pageCount: 2 });
@@ -124,7 +124,7 @@ describe("SessionsController", () => {
 
       const response = await request(app.getHttpServer())
         .post(`/api/sessions/${session.id}/end`)
-        .send({ pageImages: ["aW1hZ2Ux"] });
+        .send({ pages: [{ lines: ["bGluZTE="] }] });
 
       expect(response.status).toBe(200);
       expect(response.body.transcriptionStatus).toBe(transcriptionStatus);
@@ -138,7 +138,7 @@ describe("SessionsController", () => {
 
       const response = await request(app.getHttpServer())
         .post(`/api/sessions/${session.id}/end`)
-        .send({ pageImages: ["aW1hZ2Ux"] });
+        .send({ pages: [{ lines: ["bGluZTE="] }] });
 
       expect(response.status).toBe(409);
     });
@@ -148,7 +148,7 @@ describe("SessionsController", () => {
 
       const response = await request(app.getHttpServer())
         .post(`/api/sessions/${session.id}/end`)
-        .send({ pageImages: [] });
+        .send({ pages: [] });
 
       expect(response.status).toBe(200);
       expect(response.body.transcriptionStatus).toBeNull();
@@ -156,31 +156,43 @@ describe("SessionsController", () => {
       expect(events).toHaveLength(0);
     });
 
-    it("rejects a number of images that does not match the pages", async () => {
+    it("rejects line images for fewer pages than were written", async () => {
       const session = await sessionFactory.create();
       await sessionPageFactory.create({ sessionId: session.id, position: 0 });
       await sessionPageFactory.create({ sessionId: session.id, position: 1 });
 
       const response = await request(app.getHttpServer())
         .post(`/api/sessions/${session.id}/end`)
-        .send({ pageImages: ["aW1hZ2Ux"] });
+        .send({ pages: [{ lines: ["bGluZTE="] }] });
 
       expect(response.status).toBe(409);
     });
 
-    it("accepts ten page images of about 300 KB each", async () => {
+    it("accepts ten pages of five line images (about 300 KB per page)", async () => {
       const session = await sessionFactory.create();
-      const pageImages = Array.from({ length: 10 }, () => Buffer.alloc(225_000, 7).toString("base64"));
-      for (const position of pageImages.keys()) {
+      const lineImage = Buffer.alloc(45_000, 7).toString("base64");
+      const pages = Array.from({ length: 10 }, () => ({ lines: Array.from({ length: 5 }, () => lineImage) }));
+      for (const position of pages.keys()) {
         await sessionPageFactory.create({ sessionId: session.id, position });
       }
 
       const response = await request(app.getHttpServer())
         .post(`/api/sessions/${session.id}/end`)
-        .send({ pageImages });
+        .send({ pages });
 
       expect(response.status).toBe(200);
       expect(response.body.transcriptionStatus).toBe("pending");
+    });
+
+    it("rejects a page without lines", async () => {
+      const session = await sessionFactory.create();
+      await sessionPageFactory.create({ sessionId: session.id, position: 0 });
+
+      const response = await request(app.getHttpServer())
+        .post(`/api/sessions/${session.id}/end`)
+        .send({ pages: [{ lines: [] }] });
+
+      expect(response.status).toBe(400);
     });
 
     it("rejects a body larger than the request limit", async () => {
@@ -192,7 +204,7 @@ describe("SessionsController", () => {
       // sending, so the client may see the reset instead of the response.
       const outcome = await request(app.getHttpServer())
         .post(`/api/sessions/${session.id}/end`)
-        .send({ pageImages: [tooLarge] })
+        .send({ pages: [{ lines: [tooLarge] }] })
         .then((response) => response.status)
         .catch((error: NodeJS.ErrnoException) => error.code);
       const found = await request(app.getHttpServer()).get(`/api/sessions/${session.id}`);

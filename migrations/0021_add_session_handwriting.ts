@@ -6,7 +6,8 @@ export async function up(kysely: Kysely<unknown>) {
     .addColumn("sessionId", "integer", (col) => col.notNull().references("sessions.id"))
     .addColumn("position", "integer", (col) => col.notNull())
     .addColumn("strokes", "text", (col) => col.notNull()) // JSON: Stroke[]
-    .addColumn("image", "text", (col) => col.defaultTo(null)) // base64 PNG, set when the session is ended
+    // JSON: base64 PNGs, one per written line in reading order; set when the session is ended
+    .addColumn("lineImages", "text", (col) => col.defaultTo(null))
     .addColumn(
       "createdAt",
       "text",

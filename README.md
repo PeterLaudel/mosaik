@@ -49,9 +49,9 @@ Auth is enforced in production only (override with `AUTH_REQUIRED=true|false`). 
 `npm run worker` runs the background worker. It polls the `outbox` table every 2 s and retries failed jobs until they succeed:
 
 - **Pseudonymization** of finalized session notes, with the text model `OLLAMA_MODEL`.
-- **Transcription** of handwritten session notes after "Sitzung beenden", with the vision model `OLLAMA_VISION_MODEL`. The text goes into the session's clinical notes for the therapist to review before finalizing.
+- **Transcription** of handwritten session notes after "Sitzung beenden", with the vision model `OLLAMA_VISION_MODEL`. The UI sends one image per written line; the worker reads them one by one and puts the text into the session's clinical notes for the therapist to review before finalizing.
 
-Both models run in the local Ollama instance; pull them once:
+Both models run in the local Ollama instance. Run Ollama natively on the host, not in Docker: on a Mac, Docker has no GPU access, and the vision model then takes minutes instead of seconds. Use the 7b `qwen2.5vl` (the default); in testing, `qwen2.5vl:3b` changed values such as "4/10" to "4/20" and dropped words. Pull both once:
 
 ```sh
 ollama pull mistral

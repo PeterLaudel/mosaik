@@ -17,15 +17,21 @@ export async function transcribeSession(sessionId: number): Promise<void> {
   if (session.transcriptionStatus === "done") return;
 
   try {
-    const pageImages = await sessionsRepository.findPageImages(session);
+    const lineImages = await sessionsRepository.findLineImages(session);
     const model = ollamaVisionModel();
     const pageTexts: string[] = [];
 
-    // One page at a time: the local model runs on the practice's own hardware.
-    for (const [index, image] of pageImages.entries()) {
-      const user = buildTranscriptionUserMessage(index + 1, pageImages.length);
-      const text = await generateText({ system: TRANSCRIPTION_SYSTEM_PROMPT, user, images: [image], model });
-      pageTexts.push(text);
+    // One line per request, one at a time: a single line is read more reliably than a whole
+    // page, the line breaks come from the layout, and the local model runs on the practice's
+    // own hardware.
+    for (const [pageIndex, lines] of lineImages.entries()) {
+      const lineTexts: string[] = [];
+      for (const [lineIndex, image] of lines.entries()) {
+        const user = buildTranscriptionUserMessage(pageIndex + 1, lineIndex + 1);
+        const text = await generateText({ system: TRANSCRIPTION_SYSTEM_PROMPT, user, images: [image], model });
+        lineTexts.push(text);
+      }
+      pageTexts.push(lineTexts.filter(Boolean).join("\n"));
     }
 
     const transcription = pageTexts.filter(Boolean).join("\n\n");
