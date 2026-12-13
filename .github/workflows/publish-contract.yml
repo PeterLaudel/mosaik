@@ -1,8 +1,12 @@
 name: Publish contract
 
-# Publishes @peterlaudel/mosaik-contract to GitHub Packages whenever main carries a version of
-# packages/contract that is not on the registry yet. Bump the version (npx changeset version, or
-# by hand) in the PR that changes the contract.
+# Publishes @peterlaudel/mosaik-contract to GitHub Packages.
+# - main: whenever main carries a version of packages/contract that is not on the registry yet, it
+#   is published as `latest`. Bump the version (npx changeset version, or by hand) in the PR that
+#   changes the contract.
+# - any other branch: run this workflow by hand (Actions > Publish contract > Run workflow, pick the
+#   branch). It publishes a prerelease `<version>-<branch>.<sha>` under a dist-tag named after the
+#   branch; `latest` and the repository stay untouched.
 on:
   push:
     branches:
@@ -12,6 +16,11 @@ on:
       - "src/contract.ts"
       - "src/features/*/contract.ts"
   workflow_dispatch:
+
+# Two runs on the same branch would compute the same version; let them queue instead of racing.
+concurrency:
+  group: publish-contract-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   publish:
@@ -39,15 +48,74 @@ jobs:
       - name: Build contract
         run: npm run contract:build
 
+      # Branch builds only: set a prerelease version in the runner's checkout (never committed).
+      - name: Set prerelease version for branch build
+        id: prerelease
+        if: github.ref != 'refs/heads/main'
+        working-directory: packages/contract
+        run: |
+          base=$(node -p "require('./package.json').version")
+
+          # Semver prerelease identifiers allow only [0-9A-Za-z-]
+          slug=$(printf '%s' "$GITHUB_REF_NAME" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//' | cut -c1-40 | sed -E 's/-+$//')
+          if [ -z "$slug" ]; then
+            slug="branch"
+          fi
+          # npm rejects dist-tags that look like versions or ranges
+          case "$slug" in
+            [0-9]*) slug="branch-${slug}" ;;
+          esac
+
+          sha=$(printf '%s' "$GITHUB_SHA" | cut -c1-7)
+          # An all-digit identifier with a leading zero is invalid semver
+          case "$sha" in
+            *[!0-9]*) ;;
+            *) sha="g${sha}" ;;
+          esac
+
+          version="${base}-${slug}.${sha}"
+          npm pkg set "version=${version}"
+
+          echo "Branch build: ${version} (dist-tag ${slug})"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "tag=${slug}" >> "$GITHUB_OUTPUT"
+
       - name: Publish if this version is new
         working-directory: packages/contract
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Empty on main, so main publishes as before (default dist-tag `latest`)
+          DIST_TAG: ${{ steps.prerelease.outputs.tag }}
         run: |
           name=$(node -p "require('./package.json').name")
           version=$(node -p "require('./package.json').version")
+
           if npm view "${name}@${version}" version >/dev/null 2>&1; then
             echo "${name}@${version} is already published, skipping"
+            status="already published, skipped"
+          elif [ -n "$DIST_TAG" ]; then
+            npm publish --tag "$DIST_TAG"
+            status="published"
           else
             npm publish
+            status="published"
+          fi
+
+          if [ -n "$DIST_TAG" ]; then
+            {
+              echo "### Contract branch build"
+              echo ""
+              echo "| | |"
+              echo "|---|---|"
+              echo "| Package | \`${name}\` |"
+              echo "| Version | \`${version}\` |"
+              echo "| Dist-tag | \`${DIST_TAG}\` |"
+              echo "| Status | ${status} |"
+              echo ""
+              echo "Install it in mosaik-ui:"
+              echo ""
+              echo '```sh'
+              echo "npm install ${name}@${version}"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
