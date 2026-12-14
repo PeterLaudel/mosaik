@@ -1,6 +1,6 @@
 import { type Database } from "@/initialize";
 
-export type OutboxEventType = "session.finalized";
+export type OutboxEventType = "session.finalized" | "session.ended";
 
 export interface OutboxEvent {
   id: number;

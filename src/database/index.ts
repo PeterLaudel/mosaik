@@ -70,6 +70,7 @@ export async function clearDatabase(db: Kysely<Database>) {
     auth_users: undefined,
     outbox: undefined,
     homework: undefined,          // FK → sessions, patients
+    session_pages: undefined,     // FK → sessions
     treatment_goals: undefined,  // FK → treatment_plans
     treatment_plans: undefined,  // FK → patients
     sessions: undefined,         // FK → patients
